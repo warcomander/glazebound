@@ -1,4 +1,4 @@
-// GlazeBound heroic entrypoint.
+// GlazeBound heroic entrypoint (heroes vs dragons, isometric valley).
 // Copies the static isometric tactics game and its four screenshots into
 // the grader output folder, then writes dossier.json describing them.
 // The game is fully offline: no build step, no network requests.
