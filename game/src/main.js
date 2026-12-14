@@ -1,10 +1,10 @@
-// GLAZEBOUND — clay turn-based tactics. Frame one IS the game: board live,
+// GLAZEBOUND — hero-vs-dragon turn-based tactics. Frame one IS the game: board live,
 // hero auto-selected, move/strike ranges lit, forecast + red telegraphs shown.
-import { L, tileCenter } from './layout-and-paint.js';
-import { drawBoard } from './renderer-clay-board.js';
-import { drawTopBar, drawLeftPanel, drawRightPanel, drawBottom, drawOverlay } from './renderer-hud-forecast.js';
+import { L, tileCenter, screenToTile } from './layout-iso-paint.js';
+import { drawBoard } from './renderer-isometric-valley.js';
+import { drawTopBar, drawLeftPanel, drawRightPanel, drawBottom, drawOverlay } from './renderer-hud-forecast-intent.js';
 import { createBattle, activeUnit, advanceTurn, legalMoves, attackRange, forecast,
-  resolveAttack, abilityTargets, useAbility, enemyAct, alive, unitAt, manhattan, checkEnd } from './battle-engine-telegraph.js';
+  resolveAttack, abilityTargets, useAbility, enemyAct, alive, unitAt, manhattan, checkEnd, isHigh } from './battle-engine-telegraph.js';
 import { BOONS } from './data-heroes-foes-maps.js';
 import { blip, toggleMute } from './audio-synth-clay.js';
 
@@ -26,6 +26,7 @@ function startMap(i) {
 }
 function syncActive(autoForecast = false) {
   g.active = activeUnit(g.b);
+  if (!g.active && g.b && !g.b.over) { advanceTurn(g.b); g.active = activeUnit(g.b); }
   if (g.active?.side === 'player') {
     g.selected = g.active; g.moved = false; g.mode = 'move'; g.undoPos = null;
     // frame-one forecast: nearest foe already in strike range, else nearest foe
@@ -89,7 +90,7 @@ function doStrike() {
   const f = g.forecast;
   if (!f || f.attacker !== g.active || f.defender.dead || g.busy) return;
   const d = manhattan(g.active, f.defender);
-  if (d < g.active.range[0] || d > g.active.range[1] + (g.active.key === 'archer' ? 1 : 0)) return;
+  if (f.previewOnly || d < g.active.range[0] || d > g.active.range[1] + (g.active.key === 'archer' && isHigh(g.b, g.active.x, g.active.y) ? 1 : 0)) return;
   const res = resolveAttack(g.b, g.active, f.defender);
   burst(f.defender.x, f.defender.y, res.ko ? '#ffd54f' : '#ffab91', res.ko ? 30 : 16);
   floater(f.defender.x, f.defender.y, res.miss ? 'MISS!' : res.ko ? 'KO!' : `-${res.dmg}${res.critHit ? ' CRIT' : ''}`, res.ko || res.critHit ? '#ffd54f' : '#fff');
@@ -119,7 +120,7 @@ function clickTile(x, y) {
   }
   if (occ?.side === 'enemy') {
     const d = manhattan(u, occ);
-    const maxR = u.range[1] + (u.key === 'archer' ? 1 : 0);
+    const maxR = u.range[1] + (u.key === 'archer' && isHigh(g.b, u.x, u.y) ? 1 : 0);
     g.selected = u;
     g.forecast = { attacker: u, defender: occ, ...forecast(g.b, u, occ) };
     if (d >= u.range[0] && d <= maxR && g.forecastArmed === occ.id) { g.forecastArmed = null; doStrike(); }
@@ -147,7 +148,7 @@ function pressButton(id) {
   }
   if (g.screen !== 'battle' || g.busy || g.active?.side !== 'player') return;
   if (id === 'strike') doStrike();
-  else if (id === 'ability' && g.active.cd === 0) {
+  else if (id === 'ability' && g.active.cd === 0 && abilityTargets(g.b, g.active).length > 0) {
     g.mode = g.mode === 'ability' ? 'move' : 'ability';
     g.abilityCells = abilityTargets(g.b, g.active); blip('select');
   } else if (id === 'undo' && g.moved && g.undoPos) {
@@ -160,9 +161,9 @@ function canvasPos(e) {
 }
 canvas.addEventListener('pointermove', (e) => {
   const [mx, my] = canvasPos(e);
-  const x = Math.floor((mx - L.boardX) / L.tileW), y = Math.floor((my - L.boardY) / L.tileH);
-  g.hover = (x >= 0 && y >= 0 && x < L.cols && y < L.rows) ? { x, y } : null;
+  g.hover = screenToTile(mx, my);
   if (g.hover && g.screen === 'battle' && g.active?.side === 'player' && g.mode !== 'ability') {
+    const { x, y } = g.hover;
     const occ = unitAt(g.b, x, y);
     if (occ?.side === 'enemy') g.forecast = { attacker: g.active, defender: occ, ...forecast(g.b, g.active, occ) };
   }
@@ -171,8 +172,8 @@ canvas.addEventListener('pointerdown', (e) => {
   const [mx, my] = canvasPos(e);
   const btn = g.buttons.find(b => b.enabled && mx >= b.x && mx <= b.x + b.w && my >= b.y && my <= b.y + b.h);
   if (btn) { pressButton(btn.id); return; }
-  const x = Math.floor((mx - L.boardX) / L.tileW), y = Math.floor((my - L.boardY) / L.tileH);
-  if (x >= 0 && y >= 0 && x < L.cols && y < L.rows) clickTile(x, y);
+  const tile = screenToTile(mx, my);
+  if (tile) clickTile(tile.x, tile.y);
 });
 addEventListener('keydown', (e) => {
   if (e.key === 'm' || e.key === 'M') toggleMute();
@@ -192,25 +193,25 @@ function stageShot(name) {
     // round 2 feel: heroes advanced, one wet foe, telegraphs everywhere
     g.b.round = 2;
     const [pella, suri, miro] = g.b.units;
-    pella.x = 3; pella.y = 3; suri.x = 2; suri.y = 5; miro.x = 3; miro.y = 6;
-    const brute = g.b.units.find(u => u.key === 'brute'); brute.wet = 2; brute.hp -= 7;
+    pella.x = 3; pella.y = 3; suri.x = 1; suri.y = 5; miro.x = 3; miro.y = 6;
+    const brute = g.b.units.find(u => u.key === 'brute'); brute.x = 4; brute.y = 3; brute.wet = 2; brute.hp -= 7;
     for (const f of alive(g.b, 'enemy')) f.intent && (f.intent.x = Math.min(9, f.intent.x));
     g.b.queue = [pella.id, ...g.b.queue.filter(id => id !== pella.id)]; g.b.qi = 0;
     syncActive();
     g.forecast = { attacker: pella, defender: brute, ...forecast(g.b, pella, brute) };
-    floater(brute.x, brute.y, 'SHOVE HIM IN!', '#ffd54f', 17);
+    g.mode = 'ability'; g.abilityCells = abilityTargets(g.b, pella);
   } else if (name === 'combo') {
     startMap(0);
     const miro = g.b.units.find(u => u.key === 'splasher');
     // force Miro active with splash armed over a wet cluster
     g.b.queue = [miro.id, ...g.b.queue.filter(id => id !== miro.id)]; g.b.qi = 0;
-    miro.x = 3; miro.y = 4;
+    miro.x = 3; miro.y = 5;
     for (const f of alive(g.b, 'enemy').slice(0, 3)) { f.wet = 2; f.hp -= 5; }
     syncActive();
     g.mode = 'ability'; g.abilityCells = abilityTargets(g.b, miro);
     const foe = alive(g.b, 'enemy')[0];
     g.forecast = { attacker: miro, defender: foe, ...forecast(g.b, miro, foe) };
-    burst(4, 3, '#4fc3f7', 22); floater(4, 3, 'WET! +2', '#81d4fa', 24);
+    burst(4, 3, '#4fc3f7', 22);
   } else if (name === 'victory') {
     startMap(2); g.totalRounds = 14;
     for (const f of alive(g.b, 'enemy')) { f.dead = true; f.hp = 0; f.intent = null; }

@@ -1,9 +1,12 @@
 {
-  "name": "dawnspire-covenant",
+  "name": "glazebound",
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Dawnspire Covenant — hold the bridge of bells. Turn-based tactics with previewed damage and telegraphed enemy intent, static offline canvas game, no dependencies.",
-  "scripts": { "start": "node serve.ts", "test": "node tests/wintest.mjs" },
+  "description": "GlazeBound WIN hybrid \u2014 isometric-bevel clay tactics: named heroes, WET combos, Kiln Slam shove/crush, Glaze Splash 3x3, telegraphed enemy intent, forecast with Why + leaves HP. Static offline canvas, no dependencies.",
+  "scripts": {
+    "start": "node serve.ts",
+    "test": "node tests/wintest.mjs"
+  },
   "license": "MIT"
 }

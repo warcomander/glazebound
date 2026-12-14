@@ -112,5 +112,25 @@ for (const boons of [[], ['atk'], ['hp'], ['atk', 'hp', 'cd']]) {
   const hp5 = hero5.hp; enemyAct(b5, foe5);
   ok(hero5.hp === hp5, 'dodging red tile avoids strike');
 }
+// regression: queue tail dies before acting (round 5-6 softlock) —
+// activeUnit must roll into the next round, never return null mid-battle
+{
+  const b = createBattle(0, 7, []);
+  b.round = 5;
+  b.qi = b.queue.length - 1;
+  const last = b.units.find(u => u.id === b.queue[b.qi]);
+  last.dead = true; last.hp = 0; last.intent = null;
+  const u = activeUnit(b);
+  ok(!!u && !u.dead && !b.over, 'softlock: dead queue tail rolls to next round, active not null');
+  ok(b.round === 6, 'softlock: round advanced 5 -> 6');
+  // every queued unit dead but both sides still alive off-queue is impossible
+  // (queue holds all alive), so also: kill all but one hero + one foe mid-queue
+  const b2 = createBattle(1, 7, []);
+  const hero = alive(b2, 'player')[0], foe = alive(b2, 'enemy')[0];
+  for (const x of b2.units) if (x !== hero && x !== foe) { x.dead = true; x.hp = 0; x.intent = null; }
+  b2.qi = b2.queue.length; // queue exhausted entirely
+  const u2 = activeUnit(b2);
+  ok(!!u2 && (u2 === hero || u2 === foe), 'softlock: exhausted queue rebuilds with survivors');
+}
 console.log(`wintest: ${checks} checks, ${failures} failures`);
 process.exit(failures ? 1 : 0);

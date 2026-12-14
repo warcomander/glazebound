@@ -40,33 +40,43 @@ function buildQueue(b) {
   b.queue = alive(b).sort((a, c) => c.speed - a.speed || (a.side === 'player' ? -1 : 1)).map(u => u.id);
   b.qi = 0;
 }
-export function activeUnit(b) {
-  while (b.qi < b.queue.length) {
-    const u = b.units.find(x => x.id === b.queue[b.qi]);
-    if (u && !u.dead) return u;
-    b.qi++;
+function nextRound(b) {
+  b.round++;
+  for (const u of alive(b)) {
+    if (u.cd > 0) u.cd--;
+    if (u.wet > 0) u.wet--;
+    if (u.hard > 0) u.hard--;
+    if (u.stuck > 0) u.stuck--;
   }
-  return null;
+  buildQueue(b);
+  log(b, `Round ${b.round} — telegraphs refreshed.`);
+}
+export function activeUnit(b) {
+  checkEnd(b);
+  if (b.over) return null;
+  // Skip dead queued units. If the queue tail all died before acting, the
+  // round is over even though nobody called advanceTurn — roll into the
+  // next round instead of returning null and softlocking the battle
+  // (seen round 5-6: active null, both sides alive, no buttons).
+  for (;;) {
+    while (b.qi < b.queue.length) {
+      const u = b.units.find(x => x.id === b.queue[b.qi]);
+      if (u && !u.dead) return u;
+      b.qi++;
+    }
+    if (!alive(b).length) return null;
+    nextRound(b);
+  }
 }
 export function advanceTurn(b) {
   b.qi++;
-  if (b.qi >= b.queue.length) {
-    b.round++;
-    for (const u of alive(b)) {
-      if (u.cd > 0) u.cd--;
-      if (u.wet > 0) u.wet--;
-      if (u.hard > 0) u.hard--;
-      if (u.stuck > 0) u.stuck--;
-    }
-    buildQueue(b);
-    log(b, `Round ${b.round} — telegraphs refreshed.`);
-  }
+  if (b.qi >= b.queue.length && !b.over) nextRound(b);
   checkEnd(b);
 }
 export function checkEnd(b) {
   if (b.over) return b;
   if (!alive(b, 'enemy').length) { b.over = true; b.won = true; log(b, 'Victory! The ford is yours.'); }
-  else if (!alive(b, 'player').length) { b.over = true; b.won = false; log(b, 'The clay cracks... defeat.'); }
+  else if (!alive(b, 'player').length) { b.over = true; b.won = false; log(b, 'The dragons prevail... defeat.'); }
   return b;
 }
 
