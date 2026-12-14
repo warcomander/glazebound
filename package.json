@@ -1,0 +1,9 @@
+{
+  "name": "dawnspire-covenant",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Dawnspire Covenant — hold the bridge of bells. Turn-based tactics with previewed damage and telegraphed enemy intent, static offline canvas game, no dependencies.",
+  "scripts": { "start": "node serve.ts", "test": "node tests/wintest.mjs" },
+  "license": "MIT"
+}
